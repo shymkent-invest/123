@@ -1,0 +1,1172 @@
+import React, { useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Separator } from "@/components/ui/separator";
+import {
+  Wand2, Sofa, BedDouble, ShowerHead, WashingMachine, PanelsTopLeft,
+  ChefHat, ArrowRight, ChevronLeft, UserCircle2, CheckCircle2, Sparkles,
+  Star, LayoutGrid, ImagePlus, Wallet, MessageSquare, MapPin
+} from "lucide-react";
+
+// ===== Helpers =====
+const Screen = ({ children }: { children: React.ReactNode }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 12 }}
+    animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0, y: -12 }}
+    transition={{ duration: 0.35 }}
+    className="mx-auto w-full max-w-5xl px-4 pb-24"
+  >
+    {children}
+  </motion.div>
+);
+
+const SectionTitle = ({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string }) => (
+  <div className="mb-6">
+    {eyebrow && <div className="text-xs uppercase tracking-widest text-muted-foreground mb-1">{eyebrow}</div>}
+    <h2 className="text-2xl md:text-3xl font-semibold leading-tight">{title}</h2>
+    {subtitle && <p className="text-muted-foreground mt-2 max-w-2xl">{subtitle}</p>}
+  </div>
+);
+
+const Chip = ({ children, active }: { children: React.ReactNode; active?: boolean }) => (
+  <span className={`px-3 py-1 rounded-full text-sm border ${active ? "bg-primary text-primary-foreground" : "bg-muted"}`}>{children}</span>
+);
+
+// ===== Data =====
+const ROOMS = [
+  { id: "kitchen", label: "Кухня", icon: ChefHat },
+  { id: "bedroom", label: "Спальня", icon: BedDouble },
+  { id: "living", label: "Гостиная", icon: Sofa },
+  { id: "laundry", label: "Прачечная", icon: WashingMachine },
+  { id: "bath", label: "Ванная", icon: ShowerHead },
+  { id: "hall", label: "Балкон/Холл", icon: PanelsTopLeft },
+];
+
+const STYLES = [
+  { id: "scandi", label: "Скандинавский" },
+  { id: "minimal", label: "Минимализм" },
+  { id: "loft", label: "Лофт" },
+  { id: "classic", label: "Классика" },
+  { id: "all", label: "Покажите всё" },
+];
+
+const ph = (w:number=600,h:number=400,label:string="Inspiration") => `data:image/svg+xml;utf8,${encodeURIComponent(`
+  <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'>
+    <defs>
+      <linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>
+        <stop offset='0%' stop-color='%23e5e7eb'/>
+        <stop offset='100%' stop-color='%23f3f4f6'/>
+      </linearGradient>
+    </defs>
+    <rect width='${w}' height='${h}' fill='url(%23g)'/>
+    <g fill='%239ca3af'>
+      <circle cx='${w-80}' cy='80' r='8'/>
+      <circle cx='80' cy='${h-80}' r='6'/>
+      <circle cx='${w/2}' cy='${h/2}' r='5'/>
+    </g>
+    <text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='20' fill='%236b7280'>${label}</text>
+  </svg>
+`)}`;
+
+const GALLERY = new Array(9).fill(0).map((_, i) => ({ id: `item-${i + 1}`, title: `Проект #${i + 1}`, url: ph() }));
+
+const MASTERS = [
+  {
+    id: "m-1",
+    name: "Алия Нур",
+    location: "Шымкент",
+    rating: 4.9,
+    tags: ["Кухни", "Сканди", "Матовый фасад"],
+    avatar: ph(120,120,"AN"),
+    portfolio: [ph(600,400,"Кухня"), ph(600,400,"Гардероб"), ph(600,400,"ТВ-зона"), ph(600,400,"Laundry"), ph(600,400,"Балкон")],
+    bio: "10 лет в столярке. Люблю чистые линии и тёплое дерево.",
+  },
+  {
+    id: "m-2",
+    name: "Руслан Wood",
+    location: "Алматы",
+    rating: 4.8,
+    tags: ["Лофт", "Металл+МДФ"],
+    avatar: ph(120,120,"RW"),
+    portfolio: [ph(600,400,"Лофт кухня"), ph(600,400,"Стеллаж"), ph(600,400,"Тумба ТВ"), ph(600,400,"Laundry"), ph(600,400,"Шкаф")],
+    bio: "Эксперт по лофту: металл, шпон, грубые фактуры.",
+  },
+  {
+    id: "m-3",
+    name: "Асель Design",
+    location: "Астана",
+    rating: 5.0,
+    tags: ["Минимализм", "Белый", "Без ручек"],
+    avatar: ph(120,120,"AD"),
+    portfolio: [ph(600,400,"Белая кухня"), ph(600,400,"Laundry"), ph(600,400,"Гардероб"), ph(600,400,"Ванная"), ph(600,400,"Панели")],
+    bio: "Чистая геометрия, бесшумные доводчики, идеальные стыки.",
+  },
+];
+
+// ===== Simple dev tests (runtime assertions) =====
+function devAssert(condition: boolean, message: string) {
+  if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-console
+    console.assert(condition, message);
+    if (!condition) console.warn("Test failed:", message);
+  }
+}
+
+function testCurrencyMapping() {
+  const fmt = new Intl.NumberFormat("ru-KZ");
+  const min = 150_000, max = 3_500_000;
+  const zero = fmt.format(min) + " ₸";
+  const hundred = fmt.format(max) + " ₸";
+  return { zero, hundred };
+}
+
+// Steps enum for clarity
+const STEPS = {
+  WELCOME: 0,
+  ROOMS: 1,
+  STYLES: 2,
+  INSPO: 3,
+  MASTERS_GRID: 4,
+  MASTER_PROFILE: 5,
+  CONFIG: 6,
+  ACCOUNT: 7,
+} as const;
+
+// Run dev tests once on module load
+(() => {
+  devAssert(Object.keys(STEPS).length === 8, "STEPS should contain 8 states");
+  devAssert(Array.isArray(ROOMS) && ROOMS.length > 0, "ROOMS must be non-empty");
+  devAssert(Array.isArray(STYLES) && STYLES.length > 0, "STYLES must be non-empty");
+  devAssert(Array.isArray(MASTERS) && MASTERS.length > 0, "MASTERS must be non-empty");
+  const { zero, hundred } = testCurrencyMapping();
+  devAssert(/₸$/.test(zero) && /₸$/.test(hundred), "Currency mapping should include ₸");
+})();
+
+// ===== App =====
+export default function App() {
+  const [step, setStep] = useState<number>(STEPS.WELCOME);
+  const [room, setRoom] = useState<string | null>(null);
+  const [style, setStyle] = useState<string | null>(null);
+  const [meters, setMeters] = useState<number | undefined>();
+  const [furnitureType, setFurnitureType] = useState("");
+  const [budget, setBudget] = useState(40);
+  const [withDesigner, setWithDesigner] = useState(true);
+  const [comment, setComment] = useState("");
+  const [link, setLink] = useState("");
+  const [acceptedPolicy, setAcceptedPolicy] = useState(false);
+  const [selectedMaster, setSelectedMaster] = useState<typeof MASTERS[number] | null>(null);
+
+  const progress = useMemo(() => {
+    const total = Object.keys(STEPS).length; // 8 screens
+    return Math.round(((step + 1) / total) * 100);
+  }, [step]);
+
+  const currencyFromSlider = (v: number) => {
+    const min = 150_000; const max = 3_500_000;
+    const amt = Math.round(min + (max - min) * (v / 100));
+    return new Intl.NumberFormat("ru-KZ").format(amt) + " ₸";
+  };
+
+  const resetFlow = () => {
+    setStep(STEPS.WELCOME);
+    setRoom(null); setStyle(null); setMeters(undefined); setFurnitureType("");
+    setBudget(40); setWithDesigner(true); setComment(""); setLink("");
+    setAcceptedPolicy(false); setSelectedMaster(null);
+  };
+
+  // ===== Topbar =====
+  const Topbar = (
+    <div className="sticky top-0 z-50 border-b bg-white/80 backdrop-blur">
+      <div className="bg-gradient-to-r from-emerald-50 via-emerald-100 to-transparent h-1 w-full" />
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-5 w-5 text-emerald-600" />
+          <span className="font-semibold tracking-tight">KENSPACE</span>
+          <Badge className="ml-2 rounded-full bg-emerald-600 text-white hover:bg-emerald-600/90">Маркетплейс мастеров</Badge>
+        </div>
+        <div className="hidden md:flex items-center gap-3 text-sm">
+          <Chip>Гарантия</Chip>
+          <Chip>Оплата на платформе</Chip>
+          <Chip>Проверенные мастера</Chip>
+        </div>
+      </div>
+      <div className="mx-auto max-w-6xl px-4 pb-3">
+        <Progress value={progress} className="h-2" />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen w-full bg-gradient-to-b from-emerald-25 to-slate-50">
+      {Topbar}
+
+      <AnimatePresence mode="wait">
+        {step === STEPS.WELCOME && (
+          <Screen key="welcome">
+            <div className="grid md:grid-cols-2 gap-6 mt-10">
+              <Card className="shadow-lg border-emerald-100">
+                <CardHeader>
+                  <CardTitle className="text-3xl">Кто мы и что делаем</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="rounded-xl p-4 bg-emerald-50/70 border border-emerald-100">
+                    <p className="text-emerald-900 font-medium">KENSPACE — маркетплейс персональной мебели.</p>
+                    <ul className="mt-2 text-sm list-disc pl-5 text-slate-600">
+                      <li>Подбираем проверенных мастеров под ваш запрос.</li>
+                      <li>Вдохновение как в Pinterest: реальные кухни, гардеробные, laundry.</li>
+                      <li>Договор, гарантия и безопасная оплата — всё на платформе.</li>
+                    </ul>
+                  </div>
+                  <div className="flex gap-3 pt-2">
+                    <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setStep(STEPS.INSPO)}>
+                      Сразу к идеям <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                    <Button variant="secondary" size="lg" onClick={() => setStep(STEPS.MASTERS_GRID)}>
+                      Посмотреть мастеров
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="bg-muted/40">
+                <CardContent className="p-6 h-full flex items-center justify-center">
+                  <div className="w-full aspect-[4/3] rounded-2xl bg-gradient-to-br from-emerald-100 to-slate-50 flex items-center justify-center">
+                    <div className="text-center px-6">
+                      <Wand2 className="mx-auto mb-3 h-8 w-8 text-emerald-700" />
+                      <div className="text-xl font-semibold">Персональная мебель «под тебя, для тебя, через тебя»</div>
+                      <p className="text-muted-foreground mt-1">Выберите категорию ниже — и сразу попадёте в ленту вдохновения.</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* CATEGORIES ON FIRST SCREEN */}
+            <div className="mt-10">
+              <SectionTitle title="Выберите категорию" subtitle="Сразу покажем идеи как в Pinterest по выбранной зоне" />
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                {ROOMS.map(({ id, label, icon: Icon }, idx) => (
+                  <button
+                    key={id}
+                    onClick={() => { setRoom(id); setStep(STEPS.INSPO); }}
+                    className={`group rounded-2xl border p-5 text-left shadow-sm hover:shadow transition flex items-center gap-4 ${idx%3===0?"bg-emerald-50":idx%3===1?"bg-emerald-25":"bg-white"}`}
+                  >
+                    <div className="h-12 w-12 rounded-xl bg-emerald-100/70 flex items-center justify-center">
+                      <Icon className="h-6 w-6 text-emerald-700" />
+                    </div>
+                    <div>
+                      <div className="font-semibold">{label}</div>
+                      <div className="text-xs text-muted-foreground">Персонально под ваш размер</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.STYLES && (
+          <Screen key="styles">
+            <SectionTitle eyebrow="Шаг 2 из 8" title="Выберите стиль — это ваш вкус, мы подстроимся" subtitle="Как Starbucks знает ваш любимый напиток, так и мы создаём вашу мебельную идентичность." />
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              {STYLES.map(({ id, label }) => (
+                <button key={id} onClick={() => { setStyle(id); setStep(STEPS.INSPO); }}
+                        className={`rounded-xl border p-4 text-sm shadow-sm hover:shadow transition ${style===id?"ring-2 ring-emerald-500":""}`}>
+                  <div className="h-24 rounded-lg bg-emerald-50 mb-3" />
+                  <div className="font-medium">{label}</div>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 mt-6">
+              <Button variant="ghost" onClick={() => setStep(STEPS.WELCOME)}>
+                <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+              </Button>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.INSPO && (
+          <Screen key="inspo">
+            <SectionTitle eyebrow="Шаг 3 из 8" title="Вот что сделали наши мастера" subtitle="После вдохновения — выберите мастера и обсудите заказ" />
+            <div className="flex items-center justify-between mb-3 gap-2">
+              <div className="flex items-center gap-2 text-sm">
+                {room && <Badge className="bg-emerald-600 text-white hover:bg-emerald-600/90">{ROOMS.find(r=>r.id===room)?.label}</Badge>}
+                {style && <Badge variant="outline">{STYLES.find(s=>s.id===style)?.label}</Badge>}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" onClick={() => setStep(STEPS.STYLES)}>Фильтр по стилю</Button>
+                <Button variant="secondary" onClick={() => setStep(STEPS.MASTERS_GRID)}>Перейти к мастерам</Button>
+              </div>
+            </div>
+            <Tabs defaultValue="grid" className="w-full">
+              <TabsList>
+                <TabsTrigger value="grid"><LayoutGrid className="h-4 w-4 mr-2"/>Галерея</TabsTrigger>
+                <TabsTrigger value="masters"><UserCircle2 className="h-4 w-4 mr-2"/>Мастера</TabsTrigger>
+              </TabsList>
+              <TabsContent value="grid" className="mt-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  {GALLERY.map((g) => (
+                    <Card key={g.id} className="overflow-hidden group">
+                      <div className="aspect-[4/3]"><img src={g.url} alt={g.title} className="h-full w-full object-cover" /></div>
+                      <CardContent className="p-3 flex items-center justify-between">
+                        <div className="text-sm font-medium">{g.title}</div>
+                        <Button size="sm" variant="secondary" onClick={() => setStep(STEPS.MASTERS_GRID)}>Найти мастера</Button>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </TabsContent>
+              <TabsContent value="masters" className="mt-4">
+                <div className="text-muted-foreground mb-3">Лента как в Pinterest: портфолио с карточками мастеров.</div>
+                <Button onClick={() => setStep(STEPS.MASTERS_GRID)}>Открыть ленту мастеров</Button>
+              </TabsContent>
+            </Tabs>
+            <div className="flex items-center gap-3 mt-6">
+              <Button variant="outline" onClick={() => setStep(STEPS.MASTERS_GRID)}>Смотреть мастеров</Button>
+              <Button variant="ghost" onClick={() => setStep(STEPS.WELCOME)}>
+                <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+              </Button>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.MASTERS_GRID && (
+          <Screen key="masters">
+            <SectionTitle eyebrow="Шаг 4 из 8" title="Мастера рядом с вами" subtitle="Выбирайте по стилю, рейтингу и портфолио. Нажмите на карточку, чтобы открыть профиль, чат и оформить заказ." />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {MASTERS.map((m) => (
+                <Card key={m.id} className="overflow-hidden hover:shadow transition cursor-pointer" onClick={() => { setSelectedMaster(m); setStep(STEPS.MASTER_PROFILE); }}>
+                  <CardContent className="p-0">
+                    {/* Masonry-like preview */}
+                    <div className="grid grid-cols-3 gap-1 p-1">
+                      {m.portfolio.slice(0,3).map((img, i) => (
+                        <img key={i} src={img} alt="work" className="aspect-square object-cover rounded" />
+                      ))}
+                    </div>
+                    <div className="p-4 flex items-start gap-3">
+                      <img src={m.avatar} className="h-10 w-10 rounded-full object-cover" />
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <div className="font-medium">{m.name}</div>
+                          <Badge className="bg-emerald-600 text-white hover:bg-emerald-600/90"><Star className="h-3 w-3 mr-1"/>{m.rating}</Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3"/>{m.location}</div>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {m.tags.map((t) => <Badge key={t} variant="outline" className="text-xs">{t}</Badge>)}
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 mt-6">
+              <Button variant="ghost" onClick={() => setStep(STEPS.INSPO)}>
+                <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+              </Button>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.MASTER_PROFILE && selectedMaster && (
+          <Screen key="profile">
+            <SectionTitle eyebrow="Шаг 5 из 8" title={selectedMaster.name} subtitle={selectedMaster.bio} />
+            <div className="grid md:grid-cols-3 gap-6">
+              <div className="md:col-span-2">
+                <Tabs defaultValue="portfolio">
+                  <TabsList>
+                    <TabsTrigger value="portfolio">Портфолио</TabsTrigger>
+                    <TabsTrigger value="about">О мастере</TabsTrigger>
+                    <TabsTrigger value="reviews">Отзывы</TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="portfolio" className="mt-4">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {selectedMaster.portfolio.map((img, i) => (
+                        <img key={i} src={img} alt={`work-${i}`} className="rounded-lg object-cover w-full aspect-[4/3]" />
+                      ))}
+                    </div>
+                  </TabsContent>
+
+                  <TabsContent value="about" className="mt-4 text-sm text-muted-foreground">
+                    <p><b>Локация:</b> {selectedMaster.location}</p>
+                    <p className="mt-1"><b>Специализация:</b> {selectedMaster.tags.join(", ")}</p>
+                    <p className="mt-1">Работа через платформу: договор, гарантия, безопасная оплата.</p>
+                  </TabsContent>
+
+                  <TabsContent value="reviews" className="mt-4 text-sm">
+                    <Card className="mb-3"><CardContent className="p-4">⭐️⭐️⭐️⭐️⭐️ «Идеальные зазоры, доводчики тихие. Рекомендую!» — Айжан</CardContent></Card>
+                    <Card><CardContent className="p-4">⭐️⭐️⭐️⭐️ «Сроки чётко, дизайн попали в точку.» — Мади</CardContent></Card>
+                  </TabsContent>
+                </Tabs>
+              </div>
+
+              <div className="space-y-4">
+                <Card>
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <img src={selectedMaster.avatar} className="h-12 w-12 rounded-full" />
+                    <div>
+                      <div className="font-medium">{selectedMaster.name}</div>
+                      <div className="text-xs text-muted-foreground flex items-center gap-1"><Star className="h-3 w-3"/>{selectedMaster.rating} · <MapPin className="h-3 w-3"/>{selectedMaster.location}</div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 space-y-2">
+                    <Button className="w-full" variant="secondary"><MessageSquare className="h-4 w-4 mr-2"/>Написать мастеру</Button>
+                    <Button className="w-full bg-emerald-600 hover:bg-emerald-700" onClick={() => setStep(STEPS.CONFIG)}>Заказать у мастера</Button>
+                    <Button className="w-full" variant="outline" onClick={() => setStep(STEPS.MASTERS_GRID)}><ChevronLeft className="h-4 w-4 mr-2"/>К списку мастеров</Button>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Гарантии платформы</CardTitle></CardHeader>
+                  <CardContent className="text-sm text-muted-foreground">
+                    Договор и оплата на платформе, безопасные сделки, поддержка кейс-менеджера, гарантия качества.
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.CONFIG && (
+          <Screen key="config">
+            <SectionTitle eyebrow="Шаг 6 из 8" title="Создайте ваш проект — быстро и понятно" />
+            <div className="grid md:grid-cols-3 gap-6">
+              <Card className="md:col-span-2">
+                <CardContent className="p-6 space-y-5">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-sm text-muted-foreground">Метраж (м²)</label>
+                      <Input type="number" min={1} placeholder="например, 12" value={meters ?? ''} onChange={(e) => setMeters(Number(e.target.value))} />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-sm text-muted-foreground">Тип мебели</label>
+                      <Input placeholder="гардероб, кухонный гарнитур, тумба под ТВ…" value={furnitureType} onChange={(e) => setFurnitureType(e.target.value)} />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                    <div className="md:col-span-2">
+                      <label className="text-sm text-muted-foreground">Фото/ссылка на вдохновение</label>
+                      <Input placeholder="URL Pinterest, Instagram или Google Drive" value={link} onChange={(e) => setLink(e.target.value)} />
+                    </div>
+                    <Button variant="secondary" className="w-full md:w-auto"><ImagePlus className="mr-2 h-4 w-4" /> Загрузить файл</Button>
+                  </div>
+
+                  <div>
+                    <label className="text-sm text-muted-foreground">Что для вас важно?</label>
+                    <Textarea rows={4} placeholder="Например: тихие доводчики, матовый фасад, натуральное дерево, больше хранения…" value={comment} onChange={(e) => setComment(e.target.value)} />
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Бюджет</span><span className="font-medium"><Wallet className="inline h-4 w-4 mr-1"/>{currencyFromSlider(budget)}</span></div>
+                    <Slider value={[budget]} onValueChange={(v) => setBudget(v[0])} step={1} min={0} max={100} />
+                  </div>
+
+                  <div className="flex items-center gap-3"><Switch checked={withDesigner} onCheckedChange={setWithDesigner} /><span>Хочу помощь дизайнера</span></div>
+                  <div className="flex items-center gap-3"><Checkbox id="policy" checked={acceptedPolicy} onCheckedChange={(v)=> setAcceptedPolicy(!!v)} /><label htmlFor="policy" className="text-sm text-muted-foreground">Я согласен(на) с условиями и обработкой данных</label></div>
+
+                  <div className="flex flex-wrap gap-3 pt-2">
+                    <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700" disabled={!acceptedPolicy || !meters || !furnitureType} onClick={() => setStep(STEPS.ACCOUNT)}>
+                      Создать мой проект <CheckCircle2 className="ml-2 h-5 w-5"/>
+                    </Button>
+                    <Button variant="ghost" onClick={() => setStep(selectedMaster?STEPS.MASTER_PROFILE:STEPS.INSPO)}>
+                      <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle className="text-base">Ваш профиль проекта</CardTitle></CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <div className="flex items-center gap-2"><strong>Комната:</strong> <span>{ROOMS.find(r=>r.id===room)?.label ?? "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Стиль:</strong> <span>{STYLES.find(s=>s.id===style)?.label ?? "—"}</span></div>
+                  {selectedMaster && <div className="flex items-center gap-2"><strong>Мастер:</strong> <span>{selectedMaster.name}</span></div>}
+                  <Separator />
+                  <div className="flex items-center gap-2"><strong>Метраж:</strong> <span>{meters ? `${meters} м²` : "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Тип мебели:</strong> <span>{furnitureType || "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Ссылка/фото:</strong> <span className="truncate max-w-[220px]" title={link || "—"}>{link || "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Бюджет:</strong> <span>{currencyFromSlider(budget)}</span></div>
+                  <div className="flex items-center gap-2"><strong>Дизайнер:</strong> <span>{withDesigner ? "Да" : "Нет"}</span></div>
+                </CardContent>
+              </Card>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.ACCOUNT && (
+          <Screen key="account">
+            <div className="mt-6 grid md:grid-cols-3 gap-6">
+              <div className="md:col-span-2">
+                <SectionTitle eyebrow="Готово" title="Личный кабинет" subtitle="Следите за статусом проекта, общайтесь с мастером и сохраняйте свой профиль." />
+                <Card className="mb-6">
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Текущий заказ</CardTitle></CardHeader>
+                  <CardContent className="text-sm space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      <div><strong>Мастер:</strong> {selectedMaster?.name ?? "—"}</div>
+                      <div><strong>Комната:</strong> {ROOMS.find(r=>r.id===room)?.label}</div>
+                      <div><strong>Стиль:</strong> {STYLES.find(s=>s.id===style)?.label}</div>
+                      <div><strong>Метраж:</strong> {meters} м²</div>
+                      <div><strong>Тип:</strong> {furnitureType}</div>
+                      <div><strong>Бюджет:</strong> {currencyFromSlider(budget)}</div>
+                    </div>
+                    <Separator className="my-2" />
+                    <div className="flex gap-2 flex-wrap">
+                      <Badge variant="secondary">Статус: Просчёт</Badge>
+                      <Badge>Чат открыт</Badge>
+                      <Badge variant="outline">Оплата через платформу</Badge>
+                    </div>
+                    <div className="pt-2 flex gap-2">
+                      <Button variant="secondary"><MessageSquare className="h-4 w-4 mr-2"/>Открыть чат</Button>
+                      <Button>Открыть договор и гарантию</Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Мои фото после проекта</CardTitle></CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      {Array.from({ length: 8 }).map((_, i) => (<div key={i} className="aspect-square rounded-xl bg-muted" />))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><UserCircle2 className="h-5 w-5"/> Мой стиль</CardTitle></CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <div className="flex gap-2 flex-wrap">
+                      {style && <Badge variant="secondary">{STYLES.find(s=>s.id===style)?.label}</Badge>}
+                      {room && <Badge>{ROOMS.find(r=>r.id===room)?.label}</Badge>}
+                    </div>
+                    <p className="text-muted-foreground">Ваш "мебельный профиль" сохранён — будем предлагать идеи под ваш вкус и бюджет.</p>
+                    <Button variant="outline" onClick={resetFlow}>Создать новый проект</Button>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Star className="h-5 w-5"/> Бонусы / Баллы</CardTitle></CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <div className="text-3xl font-semibold">420</div>
+                    <p className="text-muted-foreground">Копите за каждый этап: замер, подтверждение макета, отзыв с фото.</p>
+                    <Button variant="secondary">Как начисляются баллы?</Button>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </Screen>
+        )}
+      </AnimatePresence>
+
+      {/* Footer CTA */}
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2">
+        {step < STEPS.ACCOUNT && (
+          <div className="rounded-2xl border bg-background/80 backdrop-blur px-4 py-2 shadow-md flex items-center gap-3">
+            <span className="text-sm text-muted-foreground">“Каждый проект уникален — это не дороже, это точнее.”</span>
+            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setStep(Math.min(step + 1, STEPS.ACCOUNT))}>Далее</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+import React, { useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Separator } from "@/components/ui/separator";
+import {
+  Wand2, Sofa, BedDouble, ShowerHead, WashingMachine, PanelsTopLeft,
+  ChefHat, ArrowRight, ChevronLeft, UserCircle2, CheckCircle2, Sparkles,
+  Star, LayoutGrid, ImagePlus, Wallet, MessageSquare, MapPin
+} from "lucide-react";
+
+// ===== Helpers =====
+const Screen = ({ children }: { children: React.ReactNode }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 12 }}
+    animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0, y: -12 }}
+    transition={{ duration: 0.35 }}
+    className="mx-auto w-full max-w-5xl px-4 pb-24"
+  >
+    {children}
+  </motion.div>
+);
+
+const SectionTitle = ({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string }) => (
+  <div className="mb-6">
+    {eyebrow && <div className="text-xs uppercase tracking-widest text-muted-foreground mb-1">{eyebrow}</div>}
+    <h2 className="text-2xl md:text-3xl font-semibold leading-tight">{title}</h2>
+    {subtitle && <p className="text-muted-foreground mt-2 max-w-2xl">{subtitle}</p>}
+  </div>
+);
+
+const Chip = ({ children, active }: { children: React.ReactNode; active?: boolean }) => (
+  <span className={`px-3 py-1 rounded-full text-sm border ${active ? "bg-primary text-primary-foreground" : "bg-muted"}`}>{children}</span>
+);
+
+// ===== Data =====
+const ROOMS = [
+  { id: "kitchen", label: "Кухня", icon: ChefHat },
+  { id: "bedroom", label: "Спальня", icon: BedDouble },
+  { id: "living", label: "Гостиная", icon: Sofa },
+  { id: "laundry", label: "Прачечная", icon: WashingMachine },
+  { id: "bath", label: "Ванная", icon: ShowerHead },
+  { id: "hall", label: "Балкон/Холл", icon: PanelsTopLeft },
+];
+
+const STYLES = [
+  { id: "scandi", label: "Скандинавский" },
+  { id: "minimal", label: "Минимализм" },
+  { id: "loft", label: "Лофт" },
+  { id: "classic", label: "Классика" },
+  { id: "all", label: "Покажите всё" },
+];
+
+const ph = (w:number=600,h:number=400,label:string="Inspiration") => `data:image/svg+xml;utf8,${encodeURIComponent(`
+  <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'>
+    <defs>
+      <linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>
+        <stop offset='0%' stop-color='%23e5e7eb'/>
+        <stop offset='100%' stop-color='%23f3f4f6'/>
+      </linearGradient>
+    </defs>
+    <rect width='${w}' height='${h}' fill='url(%23g)'/>
+    <g fill='%239ca3af'>
+      <circle cx='${w-80}' cy='80' r='8'/>
+      <circle cx='80' cy='${h-80}' r='6'/>
+      <circle cx='${w/2}' cy='${h/2}' r='5'/>
+    </g>
+    <text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='20' fill='%236b7280'>${label}</text>
+  </svg>
+`)}`;
+
+const GALLERY = new Array(9).fill(0).map((_, i) => ({ id: `item-${i + 1}`, title: `Проект #${i + 1}`, url: ph() }));
+
+const MASTERS = [
+  {
+    id: "m-1",
+    name: "Алия Нур",
+    location: "Шымкент",
+    rating: 4.9,
+    tags: ["Кухни", "Сканди", "Матовый фасад"],
+    avatar: ph(120,120,"AN"),
+    portfolio: [ph(600,400,"Кухня"), ph(600,400,"Гардероб"), ph(600,400,"ТВ-зона"), ph(600,400,"Laundry"), ph(600,400,"Балкон")],
+    bio: "10 лет в столярке. Люблю чистые линии и тёплое дерево.",
+  },
+  {
+    id: "m-2",
+    name: "Руслан Wood",
+    location: "Алматы",
+    rating: 4.8,
+    tags: ["Лофт", "Металл+МДФ"],
+    avatar: ph(120,120,"RW"),
+    portfolio: [ph(600,400,"Лофт кухня"), ph(600,400,"Стеллаж"), ph(600,400,"Тумба ТВ"), ph(600,400,"Laundry"), ph(600,400,"Шкаф")],
+    bio: "Эксперт по лофту: металл, шпон, грубые фактуры.",
+  },
+  {
+    id: "m-3",
+    name: "Асель Design",
+    location: "Астана",
+    rating: 5.0,
+    tags: ["Минимализм", "Белый", "Без ручек"],
+    avatar: ph(120,120,"AD"),
+    portfolio: [ph(600,400,"Белая кухня"), ph(600,400,"Laundry"), ph(600,400,"Гардероб"), ph(600,400,"Ванная"), ph(600,400,"Панели")],
+    bio: "Чистая геометрия, бесшумные доводчики, идеальные стыки.",
+  },
+];
+
+// ===== Simple dev tests (runtime assertions) =====
+function devAssert(condition: boolean, message: string) {
+  if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-console
+    console.assert(condition, message);
+    if (!condition) console.warn("Test failed:", message);
+  }
+}
+
+function testCurrencyMapping() {
+  const fmt = new Intl.NumberFormat("ru-KZ");
+  const min = 150_000, max = 3_500_000;
+  const zero = fmt.format(min) + " ₸";
+  const hundred = fmt.format(max) + " ₸";
+  return { zero, hundred };
+}
+
+// Steps enum for clarity
+const STEPS = {
+  WELCOME: 0,
+  ROOMS: 1,
+  STYLES: 2,
+  INSPO: 3,
+  MASTERS_GRID: 4,
+  MASTER_PROFILE: 5,
+  CONFIG: 6,
+  ACCOUNT: 7,
+} as const;
+
+// Run dev tests once on module load
+(() => {
+  devAssert(Object.keys(STEPS).length === 8, "STEPS should contain 8 states");
+  devAssert(Array.isArray(ROOMS) && ROOMS.length > 0, "ROOMS must be non-empty");
+  devAssert(Array.isArray(STYLES) && STYLES.length > 0, "STYLES must be non-empty");
+  devAssert(Array.isArray(MASTERS) && MASTERS.length > 0, "MASTERS must be non-empty");
+  const { zero, hundred } = testCurrencyMapping();
+  devAssert(/₸$/.test(zero) && /₸$/.test(hundred), "Currency mapping should include ₸");
+})();
+
+// ===== App =====
+export default function App() {
+  const [step, setStep] = useState<number>(STEPS.WELCOME);
+  const [room, setRoom] = useState<string | null>(null);
+  const [style, setStyle] = useState<string | null>(null);
+  const [meters, setMeters] = useState<number | undefined>();
+  const [furnitureType, setFurnitureType] = useState("");
+  const [budget, setBudget] = useState(40);
+  const [withDesigner, setWithDesigner] = useState(true);
+  const [comment, setComment] = useState("");
+  const [link, setLink] = useState("");
+  const [acceptedPolicy, setAcceptedPolicy] = useState(false);
+  const [selectedMaster, setSelectedMaster] = useState<typeof MASTERS[number] | null>(null);
+
+  const progress = useMemo(() => {
+    const total = Object.keys(STEPS).length; // 8 screens
+    return Math.round(((step + 1) / total) * 100);
+  }, [step]);
+
+  const currencyFromSlider = (v: number) => {
+    const min = 150_000; const max = 3_500_000;
+    const amt = Math.round(min + (max - min) * (v / 100));
+    return new Intl.NumberFormat("ru-KZ").format(amt) + " ₸";
+  };
+
+  const resetFlow = () => {
+    setStep(STEPS.WELCOME);
+    setRoom(null); setStyle(null); setMeters(undefined); setFurnitureType("");
+    setBudget(40); setWithDesigner(true); setComment(""); setLink("");
+    setAcceptedPolicy(false); setSelectedMaster(null);
+  };
+
+  // ===== Topbar =====
+  const Topbar = (
+    <div className="sticky top-0 z-50 border-b bg-white/80 backdrop-blur">
+      <div className="bg-gradient-to-r from-emerald-50 via-emerald-100 to-transparent h-1 w-full" />
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-5 w-5 text-emerald-600" />
+          <span className="font-semibold tracking-tight">KENSPACE</span>
+          <Badge className="ml-2 rounded-full bg-emerald-600 text-white hover:bg-emerald-600/90">Маркетплейс мастеров</Badge>
+        </div>
+        <div className="hidden md:flex items-center gap-3 text-sm">
+          <Chip>Гарантия</Chip>
+          <Chip>Оплата на платформе</Chip>
+          <Chip>Проверенные мастера</Chip>
+        </div>
+      </div>
+      <div className="mx-auto max-w-6xl px-4 pb-3">
+        <Progress value={progress} className="h-2" />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen w-full bg-gradient-to-b from-emerald-25 to-slate-50">
+      {Topbar}
+
+      <AnimatePresence mode="wait">
+        {step === STEPS.WELCOME && (
+          <Screen key="welcome">
+            <div className="grid md:grid-cols-2 gap-6 mt-10">
+              <Card className="shadow-lg border-emerald-100">
+                <CardHeader>
+                  <CardTitle className="text-3xl">Кто мы и что делаем</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="rounded-xl p-4 bg-emerald-50/70 border border-emerald-100">
+                    <p className="text-emerald-900 font-medium">KENSPACE — маркетплейс персональной мебели.</p>
+                    <ul className="mt-2 text-sm list-disc pl-5 text-slate-600">
+                      <li>Подбираем проверенных мастеров под ваш запрос.</li>
+                      <li>Вдохновение как в Pinterest: реальные кухни, гардеробные, laundry.</li>
+                      <li>Договор, гарантия и безопасная оплата — всё на платформе.</li>
+                    </ul>
+                  </div>
+                  <div className="flex gap-3 pt-2">
+                    <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setStep(STEPS.INSPO)}>
+                      Сразу к идеям <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                    <Button variant="secondary" size="lg" onClick={() => setStep(STEPS.MASTERS_GRID)}>
+                      Посмотреть мастеров
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="bg-muted/40">
+                <CardContent className="p-6 h-full flex items-center justify-center">
+                  <div className="w-full aspect-[4/3] rounded-2xl bg-gradient-to-br from-emerald-100 to-slate-50 flex items-center justify-center">
+                    <div className="text-center px-6">
+                      <Wand2 className="mx-auto mb-3 h-8 w-8 text-emerald-700" />
+                      <div className="text-xl font-semibold">Персональная мебель «под тебя, для тебя, через тебя»</div>
+                      <p className="text-muted-foreground mt-1">Выберите категорию ниже — и сразу попадёте в ленту вдохновения.</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* CATEGORIES ON FIRST SCREEN */}
+            <div className="mt-10">
+              <SectionTitle title="Выберите категорию" subtitle="Сразу покажем идеи как в Pinterest по выбранной зоне" />
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                {ROOMS.map(({ id, label, icon: Icon }, idx) => (
+                  <button
+                    key={id}
+                    onClick={() => { setRoom(id); setStep(STEPS.INSPO); }}
+                    className={`group rounded-2xl border p-5 text-left shadow-sm hover:shadow transition flex items-center gap-4 ${idx%3===0?"bg-emerald-50":idx%3===1?"bg-emerald-25":"bg-white"}`}
+                  >
+                    <div className="h-12 w-12 rounded-xl bg-emerald-100/70 flex items-center justify-center">
+                      <Icon className="h-6 w-6 text-emerald-700" />
+                    </div>
+                    <div>
+                      <div className="font-semibold">{label}</div>
+                      <div className="text-xs text-muted-foreground">Персонально под ваш размер</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.STYLES && (
+          <Screen key="styles">
+            <SectionTitle eyebrow="Шаг 2 из 8" title="Выберите стиль — это ваш вкус, мы подстроимся" subtitle="Как Starbucks знает ваш любимый напиток, так и мы создаём вашу мебельную идентичность." />
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              {STYLES.map(({ id, label }) => (
+                <button key={id} onClick={() => { setStyle(id); setStep(STEPS.INSPO); }}
+                        className={`rounded-xl border p-4 text-sm shadow-sm hover:shadow transition ${style===id?"ring-2 ring-emerald-500":""}`}>
+                  <div className="h-24 rounded-lg bg-emerald-50 mb-3" />
+                  <div className="font-medium">{label}</div>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 mt-6">
+              <Button variant="ghost" onClick={() => setStep(STEPS.WELCOME)}>
+                <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+              </Button>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.INSPO && (
+          <Screen key="inspo">
+            <SectionTitle eyebrow="Шаг 3 из 8" title="Вот что сделали наши мастера" subtitle="После вдохновения — выберите мастера и обсудите заказ" />
+            <div className="flex items-center justify-between mb-3 gap-2">
+              <div className="flex items-center gap-2 text-sm">
+                {room && <Badge className="bg-emerald-600 text-white hover:bg-emerald-600/90">{ROOMS.find(r=>r.id===room)?.label}</Badge>}
+                {style && <Badge variant="outline">{STYLES.find(s=>s.id===style)?.label}</Badge>}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" onClick={() => setStep(STEPS.STYLES)}>Фильтр по стилю</Button>
+                <Button variant="secondary" onClick={() => setStep(STEPS.MASTERS_GRID)}>Перейти к мастерам</Button>
+              </div>
+            </div>
+            <Tabs defaultValue="grid" className="w-full">
+              <TabsList>
+                <TabsTrigger value="grid"><LayoutGrid className="h-4 w-4 mr-2"/>Галерея</TabsTrigger>
+                <TabsTrigger value="masters"><UserCircle2 className="h-4 w-4 mr-2"/>Мастера</TabsTrigger>
+              </TabsList>
+              <TabsContent value="grid" className="mt-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  {GALLERY.map((g) => (
+                    <Card key={g.id} className="overflow-hidden group">
+                      <div className="aspect-[4/3]"><img src={g.url} alt={g.title} className="h-full w-full object-cover" /></div>
+                      <CardContent className="p-3 flex items-center justify-between">
+                        <div className="text-sm font-medium">{g.title}</div>
+                        <Button size="sm" variant="secondary" onClick={() => setStep(STEPS.MASTERS_GRID)}>Найти мастера</Button>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </TabsContent>
+              <TabsContent value="masters" className="mt-4">
+                <div className="text-muted-foreground mb-3">Лента как в Pinterest: портфолио с карточками мастеров.</div>
+                <Button onClick={() => setStep(STEPS.MASTERS_GRID)}>Открыть ленту мастеров</Button>
+              </TabsContent>
+            </Tabs>
+            <div className="flex items-center gap-3 mt-6">
+              <Button variant="outline" onClick={() => setStep(STEPS.MASTERS_GRID)}>Смотреть мастеров</Button>
+              <Button variant="ghost" onClick={() => setStep(STEPS.WELCOME)}>
+                <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+              </Button>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.MASTERS_GRID && (
+          <Screen key="masters">
+            <SectionTitle eyebrow="Шаг 4 из 8" title="Мастера рядом с вами" subtitle="Выбирайте по стилю, рейтингу и портфолио. Нажмите на карточку, чтобы открыть профиль, чат и оформить заказ." />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {MASTERS.map((m) => (
+                <Card key={m.id} className="overflow-hidden hover:shadow transition cursor-pointer" onClick={() => { setSelectedMaster(m); setStep(STEPS.MASTER_PROFILE); }}>
+                  <CardContent className="p-0">
+                    {/* Masonry-like preview */}
+                    <div className="grid grid-cols-3 gap-1 p-1">
+                      {m.portfolio.slice(0,3).map((img, i) => (
+                        <img key={i} src={img} alt="work" className="aspect-square object-cover rounded" />
+                      ))}
+                    </div>
+                    <div className="p-4 flex items-start gap-3">
+                      <img src={m.avatar} className="h-10 w-10 rounded-full object-cover" />
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <div className="font-medium">{m.name}</div>
+                          <Badge className="bg-emerald-600 text-white hover:bg-emerald-600/90"><Star className="h-3 w-3 mr-1"/>{m.rating}</Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3"/>{m.location}</div>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {m.tags.map((t) => <Badge key={t} variant="outline" className="text-xs">{t}</Badge>)}
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 mt-6">
+              <Button variant="ghost" onClick={() => setStep(STEPS.INSPO)}>
+                <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+              </Button>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.MASTER_PROFILE && selectedMaster && (
+          <Screen key="profile">
+            <SectionTitle eyebrow="Шаг 5 из 8" title={selectedMaster.name} subtitle={selectedMaster.bio} />
+            <div className="grid md:grid-cols-3 gap-6">
+              <div className="md:col-span-2">
+                <Tabs defaultValue="portfolio">
+                  <TabsList>
+                    <TabsTrigger value="portfolio">Портфолио</TabsTrigger>
+                    <TabsTrigger value="about">О мастере</TabsTrigger>
+                    <TabsTrigger value="reviews">Отзывы</TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="portfolio" className="mt-4">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {selectedMaster.portfolio.map((img, i) => (
+                        <img key={i} src={img} alt={`work-${i}`} className="rounded-lg object-cover w-full aspect-[4/3]" />
+                      ))}
+                    </div>
+                  </TabsContent>
+
+                  <TabsContent value="about" className="mt-4 text-sm text-muted-foreground">
+                    <p><b>Локация:</b> {selectedMaster.location}</p>
+                    <p className="mt-1"><b>Специализация:</b> {selectedMaster.tags.join(", ")}</p>
+                    <p className="mt-1">Работа через платформу: договор, гарантия, безопасная оплата.</p>
+                  </TabsContent>
+
+                  <TabsContent value="reviews" className="mt-4 text-sm">
+                    <Card className="mb-3"><CardContent className="p-4">⭐️⭐️⭐️⭐️⭐️ «Идеальные зазоры, доводчики тихие. Рекомендую!» — Айжан</CardContent></Card>
+                    <Card><CardContent className="p-4">⭐️⭐️⭐️⭐️ «Сроки чётко, дизайн попали в точку.» — Мади</CardContent></Card>
+                  </TabsContent>
+                </Tabs>
+              </div>
+
+              <div className="space-y-4">
+                <Card>
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <img src={selectedMaster.avatar} className="h-12 w-12 rounded-full" />
+                    <div>
+                      <div className="font-medium">{selectedMaster.name}</div>
+                      <div className="text-xs text-muted-foreground flex items-center gap-1"><Star className="h-3 w-3"/>{selectedMaster.rating} · <MapPin className="h-3 w-3"/>{selectedMaster.location}</div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 space-y-2">
+                    <Button className="w-full" variant="secondary"><MessageSquare className="h-4 w-4 mr-2"/>Написать мастеру</Button>
+                    <Button className="w-full bg-emerald-600 hover:bg-emerald-700" onClick={() => setStep(STEPS.CONFIG)}>Заказать у мастера</Button>
+                    <Button className="w-full" variant="outline" onClick={() => setStep(STEPS.MASTERS_GRID)}><ChevronLeft className="h-4 w-4 mr-2"/>К списку мастеров</Button>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Гарантии платформы</CardTitle></CardHeader>
+                  <CardContent className="text-sm text-muted-foreground">
+                    Договор и оплата на платформе, безопасные сделки, поддержка кейс-менеджера, гарантия качества.
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.CONFIG && (
+          <Screen key="config">
+            <SectionTitle eyebrow="Шаг 6 из 8" title="Создайте ваш проект — быстро и понятно" />
+            <div className="grid md:grid-cols-3 gap-6">
+              <Card className="md:col-span-2">
+                <CardContent className="p-6 space-y-5">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-sm text-muted-foreground">Метраж (м²)</label>
+                      <Input type="number" min={1} placeholder="например, 12" value={meters ?? ''} onChange={(e) => setMeters(Number(e.target.value))} />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-sm text-muted-foreground">Тип мебели</label>
+                      <Input placeholder="гардероб, кухонный гарнитур, тумба под ТВ…" value={furnitureType} onChange={(e) => setFurnitureType(e.target.value)} />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                    <div className="md:col-span-2">
+                      <label className="text-sm text-muted-foreground">Фото/ссылка на вдохновение</label>
+                      <Input placeholder="URL Pinterest, Instagram или Google Drive" value={link} onChange={(e) => setLink(e.target.value)} />
+                    </div>
+                    <Button variant="secondary" className="w-full md:w-auto"><ImagePlus className="mr-2 h-4 w-4" /> Загрузить файл</Button>
+                  </div>
+
+                  <div>
+                    <label className="text-sm text-muted-foreground">Что для вас важно?</label>
+                    <Textarea rows={4} placeholder="Например: тихие доводчики, матовый фасад, натуральное дерево, больше хранения…" value={comment} onChange={(e) => setComment(e.target.value)} />
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Бюджет</span><span className="font-medium"><Wallet className="inline h-4 w-4 mr-1"/>{currencyFromSlider(budget)}</span></div>
+                    <Slider value={[budget]} onValueChange={(v) => setBudget(v[0])} step={1} min={0} max={100} />
+                  </div>
+
+                  <div className="flex items-center gap-3"><Switch checked={withDesigner} onCheckedChange={setWithDesigner} /><span>Хочу помощь дизайнера</span></div>
+                  <div className="flex items-center gap-3"><Checkbox id="policy" checked={acceptedPolicy} onCheckedChange={(v)=> setAcceptedPolicy(!!v)} /><label htmlFor="policy" className="text-sm text-muted-foreground">Я согласен(на) с условиями и обработкой данных</label></div>
+
+                  <div className="flex flex-wrap gap-3 pt-2">
+                    <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700" disabled={!acceptedPolicy || !meters || !furnitureType} onClick={() => setStep(STEPS.ACCOUNT)}>
+                      Создать мой проект <CheckCircle2 className="ml-2 h-5 w-5"/>
+                    </Button>
+                    <Button variant="ghost" onClick={() => setStep(selectedMaster?STEPS.MASTER_PROFILE:STEPS.INSPO)}>
+                      <ChevronLeft className="mr-2 h-4 w-4" /> Назад
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle className="text-base">Ваш профиль проекта</CardTitle></CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <div className="flex items-center gap-2"><strong>Комната:</strong> <span>{ROOMS.find(r=>r.id===room)?.label ?? "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Стиль:</strong> <span>{STYLES.find(s=>s.id===style)?.label ?? "—"}</span></div>
+                  {selectedMaster && <div className="flex items-center gap-2"><strong>Мастер:</strong> <span>{selectedMaster.name}</span></div>}
+                  <Separator />
+                  <div className="flex items-center gap-2"><strong>Метраж:</strong> <span>{meters ? `${meters} м²` : "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Тип мебели:</strong> <span>{furnitureType || "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Ссылка/фото:</strong> <span className="truncate max-w-[220px]" title={link || "—"}>{link || "—"}</span></div>
+                  <div className="flex items-center gap-2"><strong>Бюджет:</strong> <span>{currencyFromSlider(budget)}</span></div>
+                  <div className="flex items-center gap-2"><strong>Дизайнер:</strong> <span>{withDesigner ? "Да" : "Нет"}</span></div>
+                </CardContent>
+              </Card>
+            </div>
+          </Screen>
+        )}
+
+        {step === STEPS.ACCOUNT && (
+          <Screen key="account">
+            <div className="mt-6 grid md:grid-cols-3 gap-6">
+              <div className="md:col-span-2">
+                <SectionTitle eyebrow="Готово" title="Личный кабинет" subtitle="Следите за статусом проекта, общайтесь с мастером и сохраняйте свой профиль." />
+                <Card className="mb-6">
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Текущий заказ</CardTitle></CardHeader>
+                  <CardContent className="text-sm space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      <div><strong>Мастер:</strong> {selectedMaster?.name ?? "—"}</div>
+                      <div><strong>Комната:</strong> {ROOMS.find(r=>r.id===room)?.label}</div>
+                      <div><strong>Стиль:</strong> {STYLES.find(s=>s.id===style)?.label}</div>
+                      <div><strong>Метраж:</strong> {meters} м²</div>
+                      <div><strong>Тип:</strong> {furnitureType}</div>
+                      <div><strong>Бюджет:</strong> {currencyFromSlider(budget)}</div>
+                    </div>
+                    <Separator className="my-2" />
+                    <div className="flex gap-2 flex-wrap">
+                      <Badge variant="secondary">Статус: Просчёт</Badge>
+                      <Badge>Чат открыт</Badge>
+                      <Badge variant="outline">Оплата через платформу</Badge>
+                    </div>
+                    <div className="pt-2 flex gap-2">
+                      <Button variant="secondary"><MessageSquare className="h-4 w-4 mr-2"/>Открыть чат</Button>
+                      <Button>Открыть договор и гарантию</Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Мои фото после проекта</CardTitle></CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      {Array.from({ length: 8 }).map((_, i) => (<div key={i} className="aspect-square rounded-xl bg-muted" />))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><UserCircle2 className="h-5 w-5"/> Мой стиль</CardTitle></CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <div className="flex gap-2 flex-wrap">
+                      {style && <Badge variant="secondary">{STYLES.find(s=>s.id===style)?.label}</Badge>}
+                      {room && <Badge>{ROOMS.find(r=>r.id===room)?.label}</Badge>}
+                    </div>
+                    <p className="text-muted-foreground">Ваш "мебельный профиль" сохранён — будем предлагать идеи под ваш вкус и бюджет.</p>
+                    <Button variant="outline" onClick={resetFlow}>Создать новый проект</Button>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Star className="h-5 w-5"/> Бонусы / Баллы</CardTitle></CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <div className="text-3xl font-semibold">420</div>
+                    <p className="text-muted-foreground">Копите за каждый этап: замер, подтверждение макета, отзыв с фото.</p>
+                    <Button variant="secondary">Как начисляются баллы?</Button>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </Screen>
+        )}
+      </AnimatePresence>
+
+      {/* Footer CTA */}
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2">
+        {step < STEPS.ACCOUNT && (
+          <div className="rounded-2xl border bg-background/80 backdrop-blur px-4 py-2 shadow-md flex items-center gap-3">
+            <span className="text-sm text-muted-foreground">“Каждый проект уникален — это не дороже, это точнее.”</span>
+            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setStep(Math.min(step + 1, STEPS.ACCOUNT))}>Далее</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
